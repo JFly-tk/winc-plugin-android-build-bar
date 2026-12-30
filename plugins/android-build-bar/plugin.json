@@ -1,0 +1,88 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "jfly-tk.android-build-bar",
+  "name": "Android 构建调试栏",
+  "version": "0.0.1",
+  "winc": ">=0.4.0",
+  "license": "MIT",
+  "description": "在工具栏提供构建、安装启动、强停快捷按钮，执行构建与安装时弹出 Debug/Release 选择。",
+  "platforms": ["windows"],
+  "categories": ["tools"],
+  "permissions": ["process"],
+  "contributes": {
+    "inputs": [
+      {
+        "key": "buildType",
+        "title": "选择构建类型",
+        "description": "本次构建或安装启动要使用的变体",
+        "type": "choice",
+        "options": ["Debug", "Release"],
+        "optionLabels": ["Debug（调试）", "Release（发布）"],
+        "remember": false
+      }
+    ],
+    "commands": [
+      {
+        "id": "build",
+        "title": "构建 APK",
+        "command": "pwsh.exe",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$ErrorActionPreference='Stop'; & .\\gradlew.bat \":baidusdkdemo:assemble$env:BUILD_TYPE\"; exit $LASTEXITCODE"
+        ],
+        "env": { "BUILD_TYPE": "${input:buildType}" },
+        "shell": false,
+        "in": "terminal",
+        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+      },
+      {
+        "id": "install-launch",
+        "title": "安装并启动 App",
+        "command": "pwsh.exe",
+        "args": [
+          "-NoProfile",
+          "-Command",
+          "$ErrorActionPreference='Stop'; & .\\gradlew.bat \":baidusdkdemo:install$env:BUILD_TYPE\"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & adb shell am start -W -n com.baidu.mapautotest/com.baidu.mapauto.app.MainActivity; exit $LASTEXITCODE"
+        ],
+        "env": { "BUILD_TYPE": "${input:buildType}" },
+        "shell": false,
+        "in": "terminal",
+        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+      },
+      {
+        "id": "force-stop",
+        "title": "强停 App",
+        "command": "adb",
+        "args": ["shell", "am", "force-stop", "com.baidu.mapautotest"],
+        "shell": false,
+        "in": "terminal",
+        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+      }
+    ],
+    "buttons": [
+      {
+        "command": "force-stop",
+        "where": "toolbar",
+        "title": "强停",
+        "icon": "winc:stop"
+      },
+      {
+        "command": "install-launch",
+        "where": "toolbar",
+        "title": "安装启动",
+        "icon": "winc:deploy"
+      },
+      {
+        "command": "build",
+        "where": "toolbar",
+        "title": "构建",
+        "icon": "winc:hammer"
+      }
+    ]
+  }
+}
