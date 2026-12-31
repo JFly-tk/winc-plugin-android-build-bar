@@ -1,40 +1,48 @@
-# Android 构建调试栏
+# Android Build Bar
 
-一款面向 Android Gradle 工程的 Winc 声明式插件，在标签栏下方的插件栏（`toolbar`）提供 3 个快捷按钮：构建、安装启动、强停。执行构建或安装时通过 Winc 原生输入选择框选择 Debug / Release 变体。支持 Windows。
+[中文文档](README.zh-CN.md)
 
-## 环境依赖
+General-purpose Android toolbar plugin for [Winc](https://winc.si) (`jfly-tk.android-build-bar`), built as a pure **declarative** plugin (`type: declarative`) with native plugin settings and terminal commands. Supports Windows.
 
-| 程序 | 用途 |
-| --- | --- |
-| `gradlew.bat` | 工程自带的 Gradle Wrapper，用于构建与安装 APK（需配置 JDK 与 Android SDK） |
-| `adb` | 启动、停止应用，需来自 Android SDK Platform-Tools 并加入 `PATH` |
-| `pwsh.exe` | PowerShell 7，用于串联变体任务与安装启动步骤 |
+## Toolbar buttons
 
-使用前请确保已通过 `adb devices` 连接好测试设备。
+The plugin contributes **4 buttons** on the plugin toolbar and only appears in projects that contain `gradlew.bat` at the root (`when.projectFiles`):
 
-## 按钮与变体选择
+| Button | Icon | Action |
+| --- | --- | --- |
+| 强停 | stop | Runs `adb shell am force-stop <package>` to stop the app on a connected device/emulator. |
+| 构建安装启动 | run | Runs `gradlew.bat :<module>:install<BuildType>` and launches the main activity via `adb shell am start -W -n ...`. |
+| 清理 | clean | Runs `gradlew.bat :<module>:clean`. |
+| 配置 | configure | Opens Winc's native Settings window (`settings` command), where plugin settings are listed. |
 
-工具栏从左到右显示 3 个按钮：
+Clicking an action button runs **immediately without input dialogs**. Gradle and adb output streams live in Winc's integrated terminal, and the same commands are also available from the Command Palette (`强停 App`, `构建安装启动`, `清理`, `仅构建`).
 
-| 按钮 | 功能 |
-| --- | --- |
-| 构建 | 点击后弹出 `Debug（调试）` / `Release（发布）` 下拉选择框，选中后执行对应的 `assembleDebug` 或 `assembleRelease` |
-| 安装启动 | 点击后弹出变体选择框，选中后执行对应的 `installDebug` / `installRelease`，成功后通过 `adb` 启动指定 Activity |
-| 强停 | 直接通过 `adb shell am force-stop` 停止目标应用，不弹变体选择框 |
+## Settings (插件设置)
 
-变体选择使用 Winc 原生 `inputs`（`choice`）机制。**每次点击「构建」或「安装启动」都会强制弹出选择框**：已设置 `"remember": false` 且不写 `default`——因为 Winc 在输入项已有默认值或缓存记忆值时会跳过弹框直接执行，必须让运行前取值为空才会弹出询问，无需插件自行写状态文件。
+Parameters are declared with `contributes.settings` and edited in **Settings → Plugins → Android 构建调试栏** (or click the toolbar **配置** button to open Settings, then choose the plugin in the sidebar). Settings are stored by Winc locally and persist across restarts. You can also enable Winc's per-project override to keep different settings for different Android projects.
 
-## 注意事项
+| Setting key | Title | Default | Description |
+| --- | --- | --- | --- |
+| `buildType` | 构建类型 | `Debug` | `Debug` or `Release`. |
+| `moduleName` | Gradle 模块名 | `""` (auto) | Module path such as `app` or `:feature:demo`. Leave empty to auto-detect the first `com.android.application` module from `settings.gradle` / `settings.gradle.kts`. |
+| `packageName` | 应用包名 | `""` (auto) | Application package name. Leave empty to auto-detect from `applicationId` / `namespace` in the module's `build.gradle(.kts)` or `AndroidManifest.xml`. |
+| `activity` | 启动 Activity | `""` (auto) | Full class name (`com.example.app.MainActivity`) or short name (`.MainActivity`). Leave empty to auto-detect the `MAIN` + `LAUNCHER` activity from `AndroidManifest.xml`. |
 
-- Release 构建使用发布签名并启用了混淆/压缩。若设备上已安装 Debug 签名的同名应用，`installRelease` 会因签名冲突失败，需要先卸载设备上的旧版本。
-- 按钮仅在当前窗口项目根目录存在 `baidusdkdemo/build.gradle` 时显示（命令的 `when.projectFiles` 控制）。
-- `toolbar`（标签栏下方的插件栏）需要窗口中有打开的文件标签页；更新布局后如未自动刷新，重载一次 Winc 窗口即可。
+When fields are left empty, the script auto-detects them on each run from the current project, so the same configuration works out of the box for most Android projects. Values entered in the settings page are saved immediately and re-displayed when you reopen settings.
 
-## 适配其他工程
+## Requirements and external tools
 
-复用到其他 Android 项目时，修改 `plugin.json` 中命令的 Gradle 模块名、`when.projectFiles` 条件、`adb` 包名与启动 Activity 即可，无需其他依赖文件。
+- Windows, Winc `>= 0.4.0`.
+- PowerShell 7 (`pwsh.exe` available in `PATH`). **Python is not required.**
+- A Java JDK and Android SDK configured for your project; the project root must contain `gradlew.bat`.
+- `adb` (Android SDK Platform-Tools): looked up in `PATH`, then `ANDROID_HOME/platform-tools/adb.exe`, `ANDROID_SDK_ROOT/platform-tools/adb.exe`, or `sdk.dir` from `local.properties`. `adb` and build/install tasks only run when the corresponding action button is clicked.
 
-## 权限与许可证
+## Permissions and data behavior
 
-- 权限：申请 `process` 权限，用于启动上述 PowerShell 构建脚本与 `adb` 子进程。
-- 许可证：MIT（见 `LICENSE`）。
+- Declared permission: `process` limited to launching `pwsh.exe` (`{"kind": "process", "command": "pwsh.exe"}`), not blanket `process`. Only this PowerShell process is launched by Winc; child tools (`gradlew.bat`, `adb`) run as its child processes.
+- **First install / permission change prompt**: Winc holds newly declared or changed permissions as *pending* and shows a yellow permission notice. Until you approve it, Winc skips registering the plugin's `pwsh.exe` commands, so the execution buttons cannot run yet and Settings → Plugins may list button-target warnings for them (this is Winc's normal permission mechanism, not a plugin fault). To grant it:
+  1. Click **Allow (允许)** on the yellow permission notification, **or**
+  2. Open **Settings → Plugins → Android Build Bar (Android 构建调试栏)** and turn on the `pwsh.exe` process permission toggle.
+- After granting once, all execution buttons work immediately and no prompt appears again on restart. The **配置** button uses Winc's built-in `settings` action and needs no process permission.
+- The script reads local project files (`settings.gradle*`, module `build.gradle*`, `AndroidManifest.xml`, `local.properties`) to detect module, package, and activity names, and invokes `gradlew.bat` and `adb` locally.
+- The plugin itself makes **no network requests and uploads no data**. Winc stores plugin settings locally in its own settings/state files. Note that `gradlew.bat` and `adb` themselves may access the network (e.g. Gradle dependency downloads) or communicate with your connected device as normal.

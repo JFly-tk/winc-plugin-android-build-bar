@@ -7,61 +7,121 @@
   "version": "0.0.1",
   "winc": ">=0.4.0",
   "license": "MIT",
-  "description": "在工具栏提供构建、安装启动、强停快捷按钮，执行构建与安装时弹出 Debug/Release 选择。",
+  "description": "通用 Android 工具栏（强停、构建安装启动、清理、配置），模块、包名、启动 Activity 支持自动检测与插件设置覆盖，按钮零弹窗在终端实时执行。",
   "platforms": ["windows"],
   "categories": ["tools"],
-  "permissions": ["process"],
+  "permissions": [
+    { "kind": "process", "command": "pwsh.exe" }
+  ],
+  "requires": [
+    {
+      "program": "pwsh.exe",
+      "message": "需要 PowerShell 7（pwsh）来运行插件构建脚本，请先安装并加入 PATH。",
+      "url": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"
+    }
+  ],
   "contributes": {
-    "inputs": [
+    "settings": [
       {
         "key": "buildType",
-        "title": "选择构建类型",
-        "description": "本次构建或安装启动要使用的变体",
+        "title": "构建类型",
+        "description": "Gradle 构建变体（Debug 或 Release）。",
         "type": "choice",
         "options": ["Debug", "Release"],
-        "optionLabels": ["Debug（调试）", "Release（发布）"],
-        "remember": false
+        "default": "Debug"
+      },
+      {
+        "key": "moduleName",
+        "title": "Gradle 模块名",
+        "description": "要构建的应用模块；留空时自动从 settings.gradle 中选择包含 com.android.application 插件的模块。",
+        "type": "string",
+        "default": "",
+        "placeholder": "留空自动检测（如 app）"
+      },
+      {
+        "key": "packageName",
+        "title": "应用包名",
+        "description": "用于 adb 启动与强停的包名；留空时自动读取模块 build.gradle 的 applicationId / namespace 或 AndroidManifest.xml。",
+        "type": "string",
+        "default": "",
+        "placeholder": "留空自动检测（如 com.example.app）"
+      },
+      {
+        "key": "activity",
+        "title": "启动 Activity",
+        "description": "支持完整类名或 .MainActivity 短名；留空时自动从 AndroidManifest.xml 的 MAIN + LAUNCHER 配置中读取。",
+        "type": "string",
+        "default": "",
+        "placeholder": "留空自动检测（如 .MainActivity）"
       }
     ],
     "commands": [
       {
-        "id": "build",
-        "title": "构建 APK",
+        "id": "force-stop",
+        "title": "强停 App",
         "command": "pwsh.exe",
-        "args": [
-          "-NoProfile",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          "$ErrorActionPreference='Stop'; & .\\gradlew.bat \":baidusdkdemo:assemble$env:BUILD_TYPE\"; exit $LASTEXITCODE"
-        ],
-        "env": { "BUILD_TYPE": "${input:buildType}" },
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "force-stop"],
+        "env": {
+          "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
+          "ANDROID_BAR_MODULE": "${setting:moduleName}",
+          "ANDROID_BAR_PACKAGE": "${setting:packageName}",
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+        },
+        "cwd": "${project:root}",
         "shell": false,
         "in": "terminal",
-        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+        "when": { "projectFiles": ["gradlew.bat"] }
       },
       {
         "id": "install-launch",
-        "title": "安装并启动 App",
+        "title": "构建安装启动",
         "command": "pwsh.exe",
-        "args": [
-          "-NoProfile",
-          "-Command",
-          "$ErrorActionPreference='Stop'; & .\\gradlew.bat \":baidusdkdemo:install$env:BUILD_TYPE\"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & adb shell am start -W -n com.baidu.mapautotest/com.baidu.mapauto.app.MainActivity; exit $LASTEXITCODE"
-        ],
-        "env": { "BUILD_TYPE": "${input:buildType}" },
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "install-launch"],
+        "env": {
+          "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
+          "ANDROID_BAR_MODULE": "${setting:moduleName}",
+          "ANDROID_BAR_PACKAGE": "${setting:packageName}",
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+        },
+        "cwd": "${project:root}",
         "shell": false,
         "in": "terminal",
-        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+        "save": "all",
+        "when": { "projectFiles": ["gradlew.bat"] }
       },
       {
-        "id": "force-stop",
-        "title": "强停 App",
-        "command": "adb",
-        "args": ["shell", "am", "force-stop", "com.baidu.mapautotest"],
+        "id": "clean",
+        "title": "清理",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "clean"],
+        "env": {
+          "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
+          "ANDROID_BAR_MODULE": "${setting:moduleName}",
+          "ANDROID_BAR_PACKAGE": "${setting:packageName}",
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+        },
+        "cwd": "${project:root}",
         "shell": false,
         "in": "terminal",
-        "when": { "projectFiles": ["baidusdkdemo/build.gradle"] }
+        "save": "all",
+        "when": { "projectFiles": ["gradlew.bat"] }
+      },
+      {
+        "id": "build",
+        "title": "仅构建",
+        "command": "pwsh.exe",
+        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "build"],
+        "env": {
+          "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
+          "ANDROID_BAR_MODULE": "${setting:moduleName}",
+          "ANDROID_BAR_PACKAGE": "${setting:packageName}",
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+        },
+        "cwd": "${project:root}",
+        "shell": false,
+        "in": "terminal",
+        "save": "all",
+        "when": { "projectFiles": ["gradlew.bat"] }
       }
     ],
     "buttons": [
@@ -69,19 +129,29 @@
         "command": "force-stop",
         "where": "toolbar",
         "title": "强停",
-        "icon": "winc:stop"
+        "icon": "winc:stop",
+        "when": { "projectFiles": ["gradlew.bat"] }
       },
       {
         "command": "install-launch",
         "where": "toolbar",
-        "title": "安装启动",
-        "icon": "winc:deploy"
+        "title": "构建安装启动",
+        "icon": "winc:run",
+        "when": { "projectFiles": ["gradlew.bat"] }
       },
       {
-        "command": "build",
+        "command": "clean",
         "where": "toolbar",
-        "title": "构建",
-        "icon": "winc:hammer"
+        "title": "清理",
+        "icon": "winc:clean",
+        "when": { "projectFiles": ["gradlew.bat"] }
+      },
+      {
+        "command": "settings",
+        "where": "toolbar",
+        "title": "配置",
+        "icon": "winc:configure",
+        "when": { "projectFiles": ["gradlew.bat"] }
       }
     ]
   }
