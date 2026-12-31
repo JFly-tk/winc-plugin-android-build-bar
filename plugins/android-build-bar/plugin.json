@@ -4,10 +4,10 @@
   "type": "declarative",
   "id": "jfly-tk.android-build-bar",
   "name": "Android 构建调试栏",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "winc": ">=0.4.0",
   "license": "MIT",
-  "description": "通用 Android 工具栏（强停、构建安装启动、清理、配置），模块、包名、启动 Activity 支持自动检测与插件设置覆盖，按钮零弹窗在终端实时执行。",
+  "description": "通用 Android 工具栏（强停、构建安装启动、清理、配置），模块、包名、启动 Activity 支持自动检测与插件设置覆盖，支持 product flavor 与 applicationIdSuffix，按钮零弹窗在终端实时执行。",
   "platforms": ["windows"],
   "categories": ["tools"],
   "permissions": [
@@ -33,15 +33,23 @@
       {
         "key": "moduleName",
         "title": "Gradle 模块名",
-        "description": "要构建的应用模块；留空时自动从 settings.gradle 中选择包含 com.android.application 插件的模块。",
+        "description": "要构建的应用模块；留空时自动从 settings.gradle(.kts) 中选择应用模块（识别 id(\"com.android.application\") 以及版本目录 alias(libs.plugins...) 写法）。",
         "type": "string",
         "default": "",
         "placeholder": "留空自动检测（如 app）"
       },
       {
+        "key": "flavor",
+        "title": "Flavor 产品风味",
+        "description": "product flavor 名称（如 free）；留空时无 flavor 直接使用 Debug/Release，只有一个 flavor 自动选择，多个 flavor 需在此指定（多维度可拼接，如 paidGlobal）。",
+        "type": "string",
+        "default": "",
+        "placeholder": "留空自动检测（如 free）"
+      },
+      {
         "key": "packageName",
         "title": "应用包名",
-        "description": "用于 adb 启动与强停的包名；留空时自动读取模块 build.gradle 的 applicationId / namespace 或 AndroidManifest.xml。",
+        "description": "用于 adb 启动与强停的包名；留空时自动读取 applicationId / namespace，并叠加所选 flavor 与构建类型的 applicationIdSuffix（如 com.example.app.free.debug）。",
         "type": "string",
         "default": "",
         "placeholder": "留空自动检测（如 com.example.app）"
@@ -65,7 +73,8 @@
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
-          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}",
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
         },
         "cwd": "${project:root}",
         "shell": false,
@@ -81,7 +90,8 @@
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
-          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}",
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
         },
         "cwd": "${project:root}",
         "shell": false,
@@ -98,7 +108,8 @@
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
-          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}",
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
         },
         "cwd": "${project:root}",
         "shell": false,
@@ -115,7 +126,8 @@
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
-          "ANDROID_BAR_ACTIVITY": "${setting:activity}"
+          "ANDROID_BAR_ACTIVITY": "${setting:activity}",
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
         },
         "cwd": "${project:root}",
         "shell": false,

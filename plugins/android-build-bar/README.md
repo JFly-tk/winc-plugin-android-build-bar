@@ -10,8 +10,8 @@ The plugin contributes **4 buttons** on the plugin toolbar and only appears in p
 
 | Button | Icon | Action |
 | --- | --- | --- |
-| 强停 | stop | Runs `adb shell am force-stop <package>` to stop the app on a connected device/emulator. |
-| 构建安装启动 | run | Runs `gradlew.bat :<module>:install<BuildType>` and launches the main activity via `adb shell am start -W -n ...`. |
+| 强停 | stop | Runs `adb shell am force-stop <package>` to stop the app on a connected device/emulator. The package includes flavor and build-type `applicationIdSuffix` (e.g. `com.example.app.free.debug`). |
+| 构建安装启动 | run | Runs `gradlew.bat :<module>:install<Variant>` and launches the main activity via `adb shell am start -W -n ...`. `<Variant>` is `<Flavor><BuildType>` (e.g. `FreeDebug`) when the project uses product flavors, otherwise `<BuildType>` (e.g. `Debug`). |
 | 清理 | clean | Runs `gradlew.bat :<module>:clean`. |
 | 配置 | configure | Opens Winc's native Settings window (`settings` command), where plugin settings are listed. |
 
@@ -24,11 +24,18 @@ Parameters are declared with `contributes.settings` and edited in **Settings →
 | Setting key | Title | Default | Description |
 | --- | --- | --- | --- |
 | `buildType` | 构建类型 | `Debug` | `Debug` or `Release`. |
-| `moduleName` | Gradle 模块名 | `""` (auto) | Module path such as `app` or `:feature:demo`. Leave empty to auto-detect the first `com.android.application` module from `settings.gradle` / `settings.gradle.kts`. |
-| `packageName` | 应用包名 | `""` (auto) | Application package name. Leave empty to auto-detect from `applicationId` / `namespace` in the module's `build.gradle(.kts)` or `AndroidManifest.xml`. |
+| `moduleName` | Gradle 模块名 | `""` (auto) | Module path such as `app` or `:feature:demo`. Leave empty to auto-select the `com.android.application` module from `settings.gradle` / `settings.gradle.kts`, including the version-catalog form `alias(libs.plugins.android.application)` (resolved through `gradle/libs.versions.toml`). |
+| `flavor` | Flavor 产品风味 | `""` (auto) | Product flavor to build/install, e.g. `free`. Leave empty: no flavors → build type is used directly; exactly one flavor → selected automatically; multiple flavors → install/force-stop ask you to fill this setting. Multi-dimension flavors use the concatenated name, e.g. `paidGlobal`. |
+| `packageName` | 应用包名 | `""` (auto) | Application package name for `adb start` / `force-stop`. Leave empty to auto-detect `applicationId` (or `namespace` / manifest `package`) and apply the selected flavor's `applicationId`/`applicationIdSuffix` plus the build type's `applicationIdSuffix`, e.g. `com.example.app.free.debug`. |
 | `activity` | 启动 Activity | `""` (auto) | Full class name (`com.example.app.MainActivity`) or short name (`.MainActivity`). Leave empty to auto-detect the `MAIN` + `LAUNCHER` activity from `AndroidManifest.xml`. |
 
 When fields are left empty, the script auto-detects them on each run from the current project, so the same configuration works out of the box for most Android projects. Values entered in the settings page are saved immediately and re-displayed when you reopen settings.
+
+### Product flavors and `applicationIdSuffix`
+
+- With product flavors (e.g. `free` / `paid`), install tasks are variant-specific: `installFreeDebug` instead of `installDebug`. Set the `flavor` setting to choose which one to install; `仅构建` without a flavor keeps using the aggregate task `assembleDebug`.
+- `applicationIdSuffix` on build types and flavors is applied when detecting the package name, so projects that append `.debug`, `.free`, etc. launch and force-stop the correct package.
+- If auto-detection cannot decide (multiple flavors that change the package, with `flavor` empty), the script stops with a clear message instead of acting on the wrong package.
 
 ## Requirements and external tools
 
@@ -44,5 +51,5 @@ When fields are left empty, the script auto-detects them on each run from the cu
   1. Click **Allow (允许)** on the yellow permission notification, **or**
   2. Open **Settings → Plugins → Android Build Bar (Android 构建调试栏)** and turn on the `pwsh.exe` process permission toggle.
 - After granting once, all execution buttons work immediately and no prompt appears again on restart. The **配置** button uses Winc's built-in `settings` action and needs no process permission.
-- The script reads local project files (`settings.gradle*`, module `build.gradle*`, `AndroidManifest.xml`, `local.properties`) to detect module, package, and activity names, and invokes `gradlew.bat` and `adb` locally.
+- The script reads local project files (`settings.gradle*`, module `build.gradle*`, `AndroidManifest.xml`, `gradle/*.versions.toml`, `local.properties`) to detect module, flavor, package, and activity names, and invokes `gradlew.bat` and `adb` locally.
 - The plugin itself makes **no network requests and uploads no data**. Winc stores plugin settings locally in its own settings/state files. Note that `gradlew.bat` and `adb` themselves may access the network (e.g. Gradle dependency downloads) or communicate with your connected device as normal.
