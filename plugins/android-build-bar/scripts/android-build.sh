@@ -76,7 +76,13 @@ auto_val() {
 }
 
 # 解析工程配置（settings / 版本目录 / build.gradle(.kts) / AndroidManifest.xml）的 awk 程序
-AWK_SRC=$(cat <<'AWK_EOF'
+# bash 3.2(macOS /bin/sh)在 $(...) 内解析大段 here-doc 会丢失引号配对,
+# 这里改用 here-doc 直接喂给 read 循环,避免命令替换。
+AWK_SRC=""
+while IFS= read -r _awk_line; do
+  AWK_SRC="${AWK_SRC}${_awk_line}
+"
+done <<'AWK_EOF'
 # ===== 基础工具 =====
 function trim(s) {
   sub(/^[ \t\r\n]+/, "", s)
@@ -633,7 +639,6 @@ BEGIN {
   exit 0
 }
 AWK_EOF
-)
 
 # ---------------------------------------------------------------------------
 # 参数解析
@@ -661,7 +666,7 @@ action=$(printf '%s' "$action" | tr '[:upper:]' '[:lower:]')
 case "$action" in
   build|install-launch|clean|force-stop) ;;
   *)
-    err "[错误] 未知操作：$action（应为 build / install-launch / clean / force-stop）"
+    err "[错误] 未知操作: ${action} (应为 build / install-launch / clean / force-stop)"
     exit 1 ;;
 esac
 
@@ -671,7 +676,7 @@ case "$(printf '%s' "$btype" | tr '[:upper:]' '[:lower:]')" in
   debug) btype=Debug ;;
   release) btype=Release ;;
   *)
-    err "[错误] 不支持的构建类型：$btype（仅支持 Debug / Release）"
+    err "[错误] 不支持的构建类型: ${btype} (仅支持 Debug / Release)"
     exit 1 ;;
 esac
 
@@ -737,7 +742,7 @@ EOF
 
 # 已设 Flavor 但工程里找不到定义时拒绝（避免拼出错误的任务名）
 if [ "$flavor_unknown" = "1" ]; then
-  err "[错误] 未识别的 Flavor：$flavor_token（当前工程可选：$flavor_list）"
+  err "[错误] 未识别的 Flavor: ${flavor_token} (当前工程可选: ${flavor_list})"
   exit 1
 fi
 
@@ -746,7 +751,7 @@ case "$action" in
   build|install-launch)
     if [ "$flavor_count" -gt 1 ] && [ -z "$flavor_token" ]; then
       if [ "$action" = "build" ]; then verb="构建"; else verb="安装"; fi
-      err "[错误] 工程包含多个 product flavor（$flavor_list），请在插件设置中填写「Flavor 产品风味」后再执行$verb"
+      err "[错误] 工程包含多个 product flavor (${flavor_list}), 请在插件设置中填写「Flavor 产品风味」后再执行 ${verb}"
       exit 1
     fi
     ;;
@@ -759,7 +764,7 @@ if [ -z "$pkg" ]; then pkg=$pkg_detected; fi
 if [ -z "$pkg_override" ] && [ -n "$module" ] && [ "$flavor_count" -gt 1 ] && [ -z "$flavor_token" ] && [ "$flavor_change_id" = "1" ]; then
   case "$action" in
     install-launch|force-stop)
-      err "[错误] 工程包含多个 product flavor（$flavor_list）且会改变应用包名，请在插件设置中填写「Flavor 产品风味」"
+      err "[错误] 工程包含多个 product flavor (${flavor_list}) 且会改变应用包名, 请在插件设置中填写「Flavor 产品风味」"
       exit 1 ;;
   esac
 fi
