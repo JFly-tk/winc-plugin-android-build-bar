@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.3
+
+Cross-platform support: Windows, macOS and Linux.
+
+- `platforms` lists `windows`, `macos` and `linux`. Each command is declared once using Winc's per-platform values: `command` is `{ "default": "sh", "windows": "pwsh.exe" }` and `args` is `{ "default": [android-build.sh…], "windows": [android-build.ps1…] }`. Winc detects the host platform and picks the matching value, with `default` covering macOS, Linux and platforms without their own key. On Windows the PowerShell script needs PowerShell 7 (`pwsh.exe`); macOS/Linux run the new `scripts/android-build.sh`, a POSIX shell + `awk` script that needs nothing beyond the system's built-in tools. **PowerShell is no longer required on macOS/Linux.**
+- Commands and buttons appear when either `gradlew.bat` or `gradlew` exists in the project root.
+- Every command passes Winc's detected host platform to the script as `ANDROID_BAR_HOST_OS: "${host:os}"`. Scripts prefer it; when run manually they fall back to `$IsWindows` / `$IsMacOS` / `$IsLinux` (PowerShell) or `uname -s` (POSIX `sh`). When the platform cannot be identified, it is reported as `unknown` and no OS-specific SDK directory is guessed — `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `local.properties` still apply.
+- Platform-dependent behavior: Windows uses `gradlew.bat` and `adb.exe`; macOS/Linux use `sh ./gradlew` and `adb`. On macOS/Linux the wrapper is started with `sh ./gradlew`, so a missing executable bit (e.g. after extracting a zip or cloning with `core.filemode=false`) does not break it. Default SDK locations are added only for an identified platform: `~/Library/Android/sdk` on macOS and `~/Android/Sdk` / `~/Android/sdk` on Linux.
+- `permissions` lists `sh` restricted to `${plugin:dir}/scripts/android-build.sh` via `args`, and `pwsh` restricted to `-NoProfile -ExecutionPolicy Bypass -File ${plugin:dir}/scripts/android-build.ps1` via `args`; no blanket `process`.
+- The manifest declares a `requires` entry with a per-platform fallback (`${setting:pwshPath}`, `{ "windows": "pwsh", "default": "sh" }`), matching `cmake-build-bar`: when PowerShell 7 is missing on Windows the plugin page and pre-run notice point to the install page, and the optional `pwshPath` setting accepts a custom `pwsh.exe` path. Linux / macOS only require the always-present `sh`.
+- `scripts/android-build.sh` mirrors `scripts/android-build.ps1` feature-for-feature: module detection through version-catalog aliases, flavor and `applicationIdSuffix` handling, build/install/clean/force-stop actions and `-DryRun`.
+- Build type values are case-normalized in the PowerShell script too (matching the sh script), so a lowercase `debug` from a manual run no longer produces invalid task names like `assembledebug` (Gradle task names are case-sensitive).
+- The multi-flavor guidance now also covers the build action: building a multi-flavor project without a flavor setting fails fast with the available flavor list instead of an invalid `assembleDebug` task.
+
 ## 0.0.2
 
 Fixes for the review follow-ups on 0.0.1:

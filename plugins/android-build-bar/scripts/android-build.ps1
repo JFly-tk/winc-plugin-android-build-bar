@@ -1,11 +1,12 @@
 ﻿#requires -Version 7.0
 <#
 .SYNOPSIS
-  Winc 插件「Android 构建调试栏」的一键构建脚本（自动检测、零弹窗）。
+  Winc 插件「Android 构建调试栏」的一键构建脚本（Windows 版；macOS/Linux 使用同目录的 android-build.sh，无需 PowerShell）。
 
 .DESCRIPTION
   动作通过 -Action 传入（build / install-launch / clean / force-stop）；
   变体与可选覆盖项通过环境变量 ANDROID_BAR_* 传入，留空即自动检测。
+  运行平台优先取 ANDROID_BAR_HOST_OS（由 Winc 的 ${host:os} 传入），否则由 PowerShell 自动变量检测；无法识别时为 unknown，按本脚本的 Windows 语义处理。
   -DryRun 只打印解析后的参数与命令，不实际调用 gradlew / adb。
 #>
 [CmdletBinding()]
@@ -16,6 +17,19 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# 当前运行平台：优先采用 Winc 按 ${host:os} 传入的 ANDROID_BAR_HOST_OS；
+# 否则用 PowerShell 自动变量（$IsWindows / $IsMacOS / $IsLinux）检测；无法识别时为 unknown。
+# Windows 使用 gradlew.bat / adb.exe，macOS 与 Linux 使用 gradlew / adb；unknown 按本脚本的 Windows 语义处理。
+$HostOs = if ($env:ANDROID_BAR_HOST_OS) { $env:ANDROID_BAR_HOST_OS.Trim().ToLowerInvariant() } else { '' }
+if ($HostOs -notin @('windows', 'macos', 'linux')) {
+  $HostOs = if ($PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows) { 'windows' }
+            elseif ($IsMacOS) { 'macos' }
+            elseif ($IsLinux) { 'linux' }
+            else { 'unknown' }
+}
+$isWin = $HostOs -ne 'macos' -and $HostOs -ne 'linux'
+$isMac = $HostOs -eq 'macos'
 
 # Gradle（JDK 18+）默认以 UTF-8 输出中文，PowerShell 默认按 GBK 解码子进程输出会乱码，统一改为 UTF-8
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -386,9 +400,21 @@ function Find-Activity([string]$Root, [string]$Module, [string]$FallbackPkg) {
 
 if (-not $ProjectRoot) { $ProjectRoot = (Get-Location).ProviderPath }
 $root = (Resolve-Path -LiteralPath $ProjectRoot).Path
-if (-not (Test-Path -LiteralPath (Join-Path $root 'gradlew.bat') -PathType Leaf)) {
-  Write-Host "[错误] 项目根目录下找不到 gradlew.bat：$root" -ForegroundColor Red
+$wrapperName = if ($isWin) { 'gradlew.bat' } else { 'gradlew' }
+if (-not (Test-Path -LiteralPath (Join-Path $root $wrapperName) -PathType Leaf)) {
+  Write-Host "[错误] 项目根目录下找不到 $wrapperName：$root" -ForegroundColor Red
   exit 1
+}
+$gradleDisplay = if ($isWin) { '.\gradlew.bat' } else { 'sh ./gradlew' }
+
+# 调用工程自带 Gradle wrapper：Windows 直接执行 gradlew.bat；
+# macOS/Linux 用 sh 启动 gradlew，避免脚本缺少可执行位（如从 Windows 解压或 core.filemode=false 检出的仓库）时失败
+function Invoke-Gradle([string]$Task) {
+  if ($isWin) {
+    & (Join-Path $root 'gradlew.bat') $Task
+  } else {
+    & sh (Join-Path $root 'gradlew') $Task
+  }
 }
 
 $Action = (ConvertFrom-AutoValue $Action).ToLowerInvariant()
@@ -405,7 +431,11 @@ $taskModule = $module -replace '/', ':'
 
 $type = ConvertFrom-AutoValue $env:ANDROID_BAR_BUILD_TYPE
 if (-not $type) { $type = 'Debug' }
-if ($type -notin @('Debug', 'Release')) {
+# 与 sh 脚本一致：大小写归一化（Gradle 任务名大小写敏感，小写 debug 会拼出无效的 assembledebug）
+$norm = $type.ToLowerInvariant()
+if ($norm -eq 'debug') { $type = 'Debug' }
+elseif ($norm -eq 'release') { $type = 'Release' }
+else {
   Write-Host "[错误] 不支持的构建类型：$type（仅支持 Debug / Release）" -ForegroundColor Red
   exit 1
 }
@@ -435,8 +465,9 @@ if ($flavorToken) {
 }
 
 $flavorListText = ($flavors | ForEach-Object { $_.Name }) -join ' / '
-if ($Action -eq 'install-launch' -and $flavors.Count -gt 1 -and -not $flavorToken) {
-  Write-Host "[错误] 工程包含多个 product flavor（$flavorListText），请在插件设置中填写「Flavor 产品风味」后再执行安装" -ForegroundColor Red
+if ($Action -in @('build', 'install-launch') -and $flavors.Count -gt 1 -and -not $flavorToken) {
+  $verb = if ($Action -eq 'build') { '构建' } else { '安装' }
+  Write-Host "[错误] 工程包含多个 product flavor（$flavorListText），请在插件设置中填写「Flavor 产品风味」后再执行$verb" -ForegroundColor Red
   exit 1
 }
 
@@ -466,37 +497,48 @@ if (-not $activity -and $module) { $activity = Find-Activity $root $module $pkg 
 
 function Find-Adb {
   param([string]$ProjectDir)
-  $cmd = Get-Command adb.exe -ErrorAction SilentlyContinue
+  $adbName = if ($isWin) { 'adb.exe' } else { 'adb' }
+  $cmd = Get-Command $adbName -ErrorAction SilentlyContinue
+  if (-not $cmd -and $isWin) { $cmd = Get-Command 'adb' -ErrorAction SilentlyContinue }
   if ($cmd -and $cmd.Source) { return $cmd.Source }
   $sdkDirs = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT)
+  # 仅按识别出的平台补默认 SDK 目录；未知平台不猜测，仍使用 PATH / ANDROID_HOME / ANDROID_SDK_ROOT / local.properties
+  if (-not $isWin) {
+    $homeDir = [Environment]::GetFolderPath('UserProfile')
+    if ($homeDir) {
+      if ($isMac) { $sdkDirs += (Join-Path $homeDir 'Library/Android/sdk') }
+      else { $sdkDirs += (Join-Path $homeDir 'Android/Sdk'); $sdkDirs += (Join-Path $homeDir 'Android/sdk') }
+    }
+  }
   $localProps = Join-Path $ProjectDir 'local.properties'
   if (Test-Path -LiteralPath $localProps) {
     foreach ($line in Get-Content -LiteralPath $localProps -Encoding UTF8) {
       if ($line -match '^\s*sdk\.dir\s*=\s*(.+?)\s*$') {
-        $sdkDirs += $Matches[1].Replace('\:', ':').Replace('\\', '\')
+        $sdkDir = $Matches[1].Replace('\:', ':').Replace('\\', '\')
+        $sdkDirs += $sdkDir
       }
     }
   }
   foreach ($sdk in $sdkDirs) {
     if (-not $sdk) { continue }
-    $candidate = Join-Path $sdk 'platform-tools\adb.exe'
-    if (Test-Path -LiteralPath $candidate) { return $candidate }
+    $candidate = Join-Path (Join-Path $sdk 'platform-tools') $adbName
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
   }
-  throw '未找到 adb.exe，请将 Android SDK platform-tools 加入 PATH，或配置 ANDROID_HOME / local.properties 的 sdk.dir'
+  throw "未找到 $adbName，请将 Android SDK platform-tools 加入 PATH，或配置 ANDROID_HOME / ANDROID_SDK_ROOT / local.properties 的 sdk.dir"
 }
 
 Push-Location -LiteralPath $root
 try {
   if (-not $module) { throw '未检测到 Gradle 模块，请在插件设置中填写「Gradle 模块名」' }
   $flavorLabel = if ($hasFlavor) { "  Flavor=$flavorPrefix" } else { '' }
-  Write-Host "项目目录：$root" -ForegroundColor DarkGray
+  Write-Host "平台：$HostOs  项目目录：$root" -ForegroundColor DarkGray
   Write-Host "构建参数：类型=$type$flavorLabel  模块=$taskModule  包名=$pkg  Activity=$activity" -ForegroundColor Cyan
 
   if ($Action -eq 'build') {
     $task = if ($hasFlavor) { ":${taskModule}:assemble$variantTask" } else { ":${taskModule}:assemble$type" }
-    Write-Host "▶ 执行：.\gradlew.bat $task" -ForegroundColor Green
+    Write-Host "▶ 执行：$gradleDisplay $task" -ForegroundColor Green
     if ($DryRun) { exit 0 }
-    & .\gradlew.bat $task
+    Invoke-Gradle $task
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Host '[完成] 构建成功' -ForegroundColor Green
     exit 0
@@ -504,9 +546,9 @@ try {
 
   if ($Action -eq 'clean') {
     $task = ":${taskModule}:clean"
-    Write-Host "▶ 执行：.\gradlew.bat $task" -ForegroundColor Green
+    Write-Host "▶ 执行：$gradleDisplay $task" -ForegroundColor Green
     if ($DryRun) { exit 0 }
-    & .\gradlew.bat $task
+    Invoke-Gradle $task
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Host '[完成] 清理成功' -ForegroundColor Green
     exit 0
@@ -516,9 +558,9 @@ try {
     if (-not $pkg -or -not $activity) { throw '未检测到应用包名或启动 Activity，请在插件设置中填写包名与 Activity' }
     $task = ":${taskModule}:install$variantTask"
     $component = if ($activity.Contains('/')) { $activity } else { "$pkg/$activity" }
-    Write-Host "▶ 执行：.\gradlew.bat $task" -ForegroundColor Green
+    Write-Host "▶ 执行：$gradleDisplay $task" -ForegroundColor Green
     if (-not $DryRun) {
-      & .\gradlew.bat $task
+      Invoke-Gradle $task
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     $adb = if ($DryRun) { 'adb' } else { Find-Adb $root }

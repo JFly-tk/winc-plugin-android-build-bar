@@ -4,20 +4,22 @@
   "type": "declarative",
   "id": "jfly-tk.android-build-bar",
   "name": "Android 构建调试栏",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "winc": ">=0.4.0",
   "license": "MIT",
-  "description": "通用 Android 工具栏（强停、构建安装启动、清理、配置），模块、包名、启动 Activity 支持自动检测与插件设置覆盖，支持 product flavor 与 applicationIdSuffix，按钮零弹窗在终端实时执行。",
-  "platforms": ["windows"],
+  "description": "通用 Android 工具栏（强停、构建安装启动、清理、配置），支持 Windows / macOS / Linux（按宿主平台自动适配：macOS 与 Linux 无需 PowerShell），模块、包名、启动 Activity 支持自动检测与插件设置覆盖，支持 product flavor 与 applicationIdSuffix，按钮零弹窗在终端实时执行。",
+  "platforms": ["windows", "macos", "linux"],
   "categories": ["tools"],
   "permissions": [
-    { "kind": "process", "command": "pwsh.exe" }
+    { "kind": "process", "command": "pwsh", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1"] },
+    { "kind": "process", "command": "sh", "args": ["${plugin:dir}/scripts/android-build.sh"] }
   ],
   "requires": [
     {
-      "program": "pwsh.exe",
-      "message": "需要 PowerShell 7（pwsh）来运行插件构建脚本，请先安装并加入 PATH。",
-      "url": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows"
+      "program": "${setting:pwshPath}",
+      "fallback": { "windows": "pwsh", "default": "sh" },
+      "message": "需要 PowerShell 7（pwsh，Windows）或 POSIX sh（Linux / macOS）来运行插件构建脚本，请先安装并加入 PATH。",
+      "url": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell"
     }
   ],
   "contributes": {
@@ -61,79 +63,103 @@
         "type": "string",
         "default": "",
         "placeholder": "留空自动检测（如 .MainActivity）"
+      },
+      {
+        "key": "pwshPath",
+        "title": "PowerShell 7 路径（Windows）",
+        "description": "仅 Windows 使用：留空则从 PATH 查找 pwsh；也可指定 pwsh.exe 的路径。Linux / macOS 使用系统自带的 sh 运行构建脚本，不读取此项。",
+        "type": "file",
+        "default": "",
+        "placeholder": "留空则使用 PATH 中的 pwsh.exe（仅 Windows）"
       }
     ],
     "commands": [
       {
         "id": "force-stop",
         "title": "强停 App",
-        "command": "pwsh.exe",
-        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "force-stop"],
+        "shell": false,
+        "command": { "default": "sh", "windows": "pwsh.exe" },
+        "args": {
+          "default": ["${plugin:dir}/scripts/android-build.sh", "-ProjectRoot", "${project:root}", "-Action", "force-stop"],
+          "windows": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "force-stop"]
+        },
         "env": {
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
           "ANDROID_BAR_ACTIVITY": "${setting:activity}",
-          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}",
+          "ANDROID_BAR_HOST_OS": "${host:os}"
         },
         "cwd": "${project:root}",
-        "shell": false,
         "in": "terminal",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "id": "install-launch",
         "title": "构建安装启动",
-        "command": "pwsh.exe",
-        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "install-launch"],
+        "shell": false,
+        "command": { "default": "sh", "windows": "pwsh.exe" },
+        "args": {
+          "default": ["${plugin:dir}/scripts/android-build.sh", "-ProjectRoot", "${project:root}", "-Action", "install-launch"],
+          "windows": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "install-launch"]
+        },
         "env": {
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
           "ANDROID_BAR_ACTIVITY": "${setting:activity}",
-          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}",
+          "ANDROID_BAR_HOST_OS": "${host:os}"
         },
         "cwd": "${project:root}",
-        "shell": false,
         "in": "terminal",
         "save": "all",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "id": "clean",
         "title": "清理",
-        "command": "pwsh.exe",
-        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "clean"],
+        "shell": false,
+        "command": { "default": "sh", "windows": "pwsh.exe" },
+        "args": {
+          "default": ["${plugin:dir}/scripts/android-build.sh", "-ProjectRoot", "${project:root}", "-Action", "clean"],
+          "windows": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "clean"]
+        },
         "env": {
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
           "ANDROID_BAR_ACTIVITY": "${setting:activity}",
-          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}",
+          "ANDROID_BAR_HOST_OS": "${host:os}"
         },
         "cwd": "${project:root}",
-        "shell": false,
         "in": "terminal",
         "save": "all",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "id": "build",
         "title": "仅构建",
-        "command": "pwsh.exe",
-        "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "build"],
+        "shell": false,
+        "command": { "default": "sh", "windows": "pwsh.exe" },
+        "args": {
+          "default": ["${plugin:dir}/scripts/android-build.sh", "-ProjectRoot", "${project:root}", "-Action", "build"],
+          "windows": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${plugin:dir}/scripts/android-build.ps1", "-ProjectRoot", "${project:root}", "-Action", "build"]
+        },
         "env": {
           "ANDROID_BAR_BUILD_TYPE": "${setting:buildType}",
           "ANDROID_BAR_MODULE": "${setting:moduleName}",
           "ANDROID_BAR_PACKAGE": "${setting:packageName}",
           "ANDROID_BAR_ACTIVITY": "${setting:activity}",
-          "ANDROID_BAR_FLAVOR": "${setting:flavor}"
+          "ANDROID_BAR_FLAVOR": "${setting:flavor}",
+          "ANDROID_BAR_HOST_OS": "${host:os}"
         },
         "cwd": "${project:root}",
-        "shell": false,
         "in": "terminal",
         "save": "all",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       }
     ],
     "buttons": [
@@ -142,28 +168,28 @@
         "where": "toolbar",
         "title": "强停",
         "icon": "winc:stop",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "command": "install-launch",
         "where": "toolbar",
         "title": "构建安装启动",
         "icon": "winc:run",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "command": "clean",
         "where": "toolbar",
         "title": "清理",
         "icon": "winc:clean",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       },
       {
         "command": "settings",
         "where": "toolbar",
         "title": "配置",
         "icon": "winc:configure",
-        "when": { "projectFiles": ["gradlew.bat"] }
+        "when": { "projectFiles": ["gradlew.bat", "gradlew"] }
       }
     ]
   }
